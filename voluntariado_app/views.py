@@ -1,57 +1,771 @@
+from django.contrib import messages
 from django.shortcuts import render
+from django.urls import reverse_lazy
+from django.utils.timezone import localtime
+from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 from rest_framework import viewsets
 
+from .forms import (
+    ActividadForm,
+    CategoriaActividadForm,
+    CoordinadorForm,
+    DireccionForm,
+    EstadoActividadForm,
+    InscripcionForm,
+    OrganizacionForm,
+    VoluntarioForm,
+)
 from .models import (
-    Pais, Region, Provincia, Comuna, Direccion,
-    CategoriaActividad, EstadoActividad,
-    Organizacion, Coordinador, Voluntario, Actividad, Inscripcion,
+    Actividad,
+    CategoriaActividad,
+    Comuna,
+    Coordinador,
+    Direccion,
+    EstadoActividad,
+    Inscripcion,
+    Organizacion,
+    Pais,
+    Provincia,
+    Region,
+    Voluntario,
 )
 from .serializers import (
-    PaisSerializer, RegionSerializer, ProvinciaSerializer, ComunaSerializer,
-    DireccionSerializer, CategoriaActividadSerializer, EstadoActividadSerializer,
-    OrganizacionSerializer, CoordinadorSerializer, VoluntarioSerializer,
-    ActividadSerializer, InscripcionSerializer,
+    ActividadSerializer,
+    CategoriaActividadSerializer,
+    ComunaSerializer,
+    CoordinadorSerializer,
+    DireccionSerializer,
+    EstadoActividadSerializer,
+    InscripcionSerializer,
+    OrganizacionSerializer,
+    PaisSerializer,
+    ProvinciaSerializer,
+    RegionSerializer,
+    VoluntarioSerializer,
 )
 
 
+def _fmt_fecha(valor):
+    if not valor:
+        return '—'
+    return localtime(valor).strftime('%d/%m/%Y %H:%M')
+
+
+def _fmt_bool(valor):
+    return 'Sí' if valor else 'No'
+
+
 # ---------------------------------------------------------------------------
-# Vistas basadas en función (FBV): sitio web básico de la Evaluación 1
+# Vistas públicas (FBV)
 # ---------------------------------------------------------------------------
 def home(request):
-    """
-    Vista de bienvenida del proyecto.
-
-    Reemplaza la página por defecto de Django y presenta el proyecto
-    "Plataforma de Voluntariados y Actividades Comunitarias".
-    """
+    """Vista pública principal de bienvenida con métricas rápidas y accesos."""
     contexto = {
         'titulo_proyecto': 'Plataforma de Voluntariados y Actividades Comunitarias',
         'descripcion': (
             'Sistema para centralizar la gestión de organizaciones sociales, '
-            'voluntarios, coordinadores y actividades comunitarias, permitiendo '
-            'llevar un historial consistente de la participación y el estado '
-            'de cada actividad.'
+            'voluntarios, coordinadores y actividades comunitarias, manteniendo '
+            'el historial de participación e inscripciones en tiempo real.'
         ),
+        'resumen': {
+            'organizaciones': Organizacion.objects.count(),
+            'coordinadores': Coordinador.objects.count(),
+            'voluntarios': Voluntario.objects.count(),
+            'actividades': Actividad.objects.count(),
+            'inscripciones': Inscripcion.objects.count(),
+        },
     }
     return render(request, 'voluntariado_app/home.html', contexto)
 
 
 def error_404(request, exception):
-    """
-    Vista personalizada para el error 404.
-
-    Django la invoca automáticamente (ver handler404 en core/urls.py)
-    cada vez que se solicita una ruta que no existe.
-    """
+    """Vista personalizada para el error 404."""
     return render(request, 'voluntariado_app/404.html', status=404)
 
 
 # ---------------------------------------------------------------------------
-# Vistas basadas en clase (CBV): API REST con ModelViewSet
-#
-# Cada ModelViewSet entrega automáticamente el CRUD completo:
-#   GET (listar / detalle), POST (crear), PUT (reemplazar),
-#   PATCH (modificar parcialmente) y DELETE (eliminar).
+# Mixins reutilizables para el CRUD web (CBV nativas de Django)
+# ---------------------------------------------------------------------------
+class BaseListaView(ListView):
+    template_name = 'voluntariado_app/crud/lista.html'
+    context_object_name = 'objetos'
+    titulo = ''
+    titulo_singular = ''
+    columnas = []
+    url_crear = ''
+    url_detalle = ''
+    url_editar = ''
+    url_eliminar = ''
+
+    def get_filas(self, objetos):
+        raise NotImplementedError
+
+    def get_context_data(self, **kwargs):
+        contexto = super().get_context_data(**kwargs)
+        contexto.update({
+            'titulo': self.titulo,
+            'titulo_singular': self.titulo_singular,
+            'columnas': self.columnas,
+            'filas': self.get_filas(contexto['objetos']),
+            'url_crear': self.url_crear,
+            'url_detalle': self.url_detalle,
+            'url_editar': self.url_editar,
+            'url_eliminar': self.url_eliminar,
+        })
+        return contexto
+
+
+class BaseDetalleView(DetailView):
+    template_name = 'voluntariado_app/crud/detalle.html'
+    context_object_name = 'objeto'
+    titulo_singular = ''
+    url_lista = ''
+    url_editar = ''
+    url_eliminar = ''
+
+    def get_campos(self, obj):
+        raise NotImplementedError
+
+    def get_context_data(self, **kwargs):
+        contexto = super().get_context_data(**kwargs)
+        contexto.update({
+            'titulo_singular': self.titulo_singular,
+            'campos': self.get_campos(self.object),
+            'url_lista': self.url_lista,
+            'url_editar': self.url_editar,
+            'url_eliminar': self.url_eliminar,
+        })
+        return contexto
+
+
+class BaseCrearView(CreateView):
+    template_name = 'voluntariado_app/crud/formulario.html'
+    titulo_singular = ''
+    url_lista = ''
+
+    def get_success_url(self):
+        return reverse_lazy(self.url_lista)
+
+    def form_valid(self, form):
+        respuesta = super().form_valid(form)
+        messages.success(self.request, f'{self.titulo_singular} creado correctamente.')
+        return respuesta
+
+    def get_context_data(self, **kwargs):
+        contexto = super().get_context_data(**kwargs)
+        contexto.update({
+            'titulo_pagina': f'Nuevo {self.titulo_singular}',
+            'boton_texto': 'Guardar registro',
+            'url_volver': self.url_lista,
+        })
+        return contexto
+
+
+class BaseEditarView(UpdateView):
+    template_name = 'voluntariado_app/crud/formulario.html'
+    titulo_singular = ''
+    url_lista = ''
+
+    def get_success_url(self):
+        return reverse_lazy(self.url_lista)
+
+    def form_valid(self, form):
+        respuesta = super().form_valid(form)
+        messages.success(self.request, f'{self.titulo_singular} actualizado correctamente.')
+        return respuesta
+
+    def get_context_data(self, **kwargs):
+        contexto = super().get_context_data(**kwargs)
+        contexto.update({
+            'titulo_pagina': f'Editar {self.titulo_singular}: {self.object}',
+            'boton_texto': 'Actualizar registro',
+            'url_volver': self.url_lista,
+        })
+        return contexto
+
+
+class BaseEliminarView(DeleteView):
+    template_name = 'voluntariado_app/crud/eliminar.html'
+    context_object_name = 'objeto'
+    titulo_singular = ''
+    url_lista = ''
+
+    def get_success_url(self):
+        return reverse_lazy(self.url_lista)
+
+    def form_valid(self, form):
+        nombre_objeto = str(self.object)
+        respuesta = super().form_valid(form)
+        messages.success(
+            self.request,
+            f'{self.titulo_singular} "{nombre_objeto}" eliminado correctamente.',
+        )
+        return respuesta
+
+    def get_context_data(self, **kwargs):
+        contexto = super().get_context_data(**kwargs)
+        contexto.update({
+            'titulo_singular': self.titulo_singular,
+            'url_volver': self.url_lista,
+        })
+        return contexto
+
+
+# ---------------------------------------------------------------------------
+# 1. CRUD CBV: Organizacion
+# ---------------------------------------------------------------------------
+class OrganizacionListView(BaseListaView):
+    model = Organizacion
+    queryset = Organizacion.objects.select_related('direccion__comuna').order_by('nombre')
+    titulo = 'Organizaciones Sociales'
+    titulo_singular = 'Organización'
+    columnas = ['ID', 'Nombre', 'Correo', 'Teléfono', 'Dirección', 'Habilitado']
+    url_crear = 'voluntariado_app:organizacion_create'
+    url_detalle = 'voluntariado_app:organizacion_detail'
+    url_editar = 'voluntariado_app:organizacion_update'
+    url_eliminar = 'voluntariado_app:organizacion_delete'
+
+    def get_filas(self, objetos):
+        return [
+            {
+                'pk': o.pk,
+                'valores': [
+                    o.pk, o.nombre, o.correo or '—',
+                    o.telefono or '—', str(o.direccion) if o.direccion else '—',
+                    _fmt_bool(o.habilitado),
+                ],
+            }
+            for o in objetos
+        ]
+
+
+class OrganizacionDetailView(BaseDetalleView):
+    model = Organizacion
+    queryset = Organizacion.objects.select_related('direccion__comuna')
+    titulo_singular = 'Organización'
+    url_lista = 'voluntariado_app:organizacion_list'
+    url_editar = 'voluntariado_app:organizacion_update'
+    url_eliminar = 'voluntariado_app:organizacion_delete'
+
+    def get_campos(self, obj):
+        return [
+            ('ID', obj.pk),
+            ('Nombre', obj.nombre),
+            ('Descripción', obj.descripcion or '—'),
+            ('Sitio web', obj.web or '—'),
+            ('Correo electrónico', obj.correo or '—'),
+            ('Teléfono', obj.telefono or '—'),
+            ('Dirección', str(obj.direccion) if obj.direccion else '—'),
+            ('Habilitado', _fmt_bool(obj.habilitado)),
+            ('Fecha creación', _fmt_fecha(obj.created_at)),
+            ('Última actualización', _fmt_fecha(obj.updated_at)),
+        ]
+
+
+class OrganizacionCreateView(BaseCrearView):
+    model = Organizacion
+    form_class = OrganizacionForm
+    titulo_singular = 'Organización'
+    url_lista = 'voluntariado_app:organizacion_list'
+
+
+class OrganizacionUpdateView(BaseEditarView):
+    model = Organizacion
+    form_class = OrganizacionForm
+    titulo_singular = 'Organización'
+    url_lista = 'voluntariado_app:organizacion_list'
+
+
+class OrganizacionDeleteView(BaseEliminarView):
+    model = Organizacion
+    titulo_singular = 'Organización'
+    url_lista = 'voluntariado_app:organizacion_list'
+
+
+# ---------------------------------------------------------------------------
+# 2. CRUD CBV: Coordinador
+# ---------------------------------------------------------------------------
+class CoordinadorListView(BaseListaView):
+    model = Coordinador
+    queryset = Coordinador.objects.select_related('organizacion').order_by('nombre')
+    titulo = 'Coordinadores'
+    titulo_singular = 'Coordinador'
+    columnas = ['ID', 'Nombre', 'RUT', 'Correo', 'Organización', 'Habilitado']
+    url_crear = 'voluntariado_app:coordinador_create'
+    url_detalle = 'voluntariado_app:coordinador_detail'
+    url_editar = 'voluntariado_app:coordinador_update'
+    url_eliminar = 'voluntariado_app:coordinador_delete'
+
+    def get_filas(self, objetos):
+        return [
+            {
+                'pk': o.pk,
+                'valores': [
+                    o.pk, o.nombre, o.rut, o.correo or '—',
+                    o.organizacion.nombre, _fmt_bool(o.habilitado),
+                ],
+            }
+            for o in objetos
+        ]
+
+
+class CoordinadorDetailView(BaseDetalleView):
+    model = Coordinador
+    queryset = Coordinador.objects.select_related('organizacion')
+    titulo_singular = 'Coordinador'
+    url_lista = 'voluntariado_app:coordinador_list'
+    url_editar = 'voluntariado_app:coordinador_update'
+    url_eliminar = 'voluntariado_app:coordinador_delete'
+
+    def get_campos(self, obj):
+        return [
+            ('ID', obj.pk),
+            ('Nombre', obj.nombre),
+            ('RUT', obj.rut),
+            ('Correo electrónico', obj.correo or '—'),
+            ('Teléfono', obj.telefono or '—'),
+            ('Organización', obj.organizacion.nombre),
+            ('Habilitado', _fmt_bool(obj.habilitado)),
+            ('Fecha creación', _fmt_fecha(obj.created_at)),
+            ('Última actualización', _fmt_fecha(obj.updated_at)),
+        ]
+
+
+class CoordinadorCreateView(BaseCrearView):
+    model = Coordinador
+    form_class = CoordinadorForm
+    titulo_singular = 'Coordinador'
+    url_lista = 'voluntariado_app:coordinador_list'
+
+
+class CoordinadorUpdateView(BaseEditarView):
+    model = Coordinador
+    form_class = CoordinadorForm
+    titulo_singular = 'Coordinador'
+    url_lista = 'voluntariado_app:coordinador_list'
+
+
+class CoordinadorDeleteView(BaseEliminarView):
+    model = Coordinador
+    titulo_singular = 'Coordinador'
+    url_lista = 'voluntariado_app:coordinador_list'
+
+
+# ---------------------------------------------------------------------------
+# 3. CRUD CBV: Voluntario
+# ---------------------------------------------------------------------------
+class VoluntarioListView(BaseListaView):
+    model = Voluntario
+    queryset = Voluntario.objects.select_related('organizacion', 'nacionalidad').order_by('nombre')
+    titulo = 'Voluntarios'
+    titulo_singular = 'Voluntario'
+    columnas = ['ID', 'Nombre', 'RUT', 'Fecha Nac.', 'Organización', 'Habilitado']
+    url_crear = 'voluntariado_app:voluntario_create'
+    url_detalle = 'voluntariado_app:voluntario_detail'
+    url_editar = 'voluntariado_app:voluntario_update'
+    url_eliminar = 'voluntariado_app:voluntario_delete'
+
+    def get_filas(self, objetos):
+        return [
+            {
+                'pk': o.pk,
+                'valores': [
+                    o.pk, o.nombre, o.rut, o.fecha_nacimiento.strftime('%d/%m/%Y'),
+                    o.organizacion.nombre, _fmt_bool(o.habilitado),
+                ],
+            }
+            for o in objetos
+        ]
+
+
+class VoluntarioDetailView(BaseDetalleView):
+    model = Voluntario
+    queryset = Voluntario.objects.select_related('organizacion', 'nacionalidad', 'direccion__comuna')
+    titulo_singular = 'Voluntario'
+    url_lista = 'voluntariado_app:voluntario_list'
+    url_editar = 'voluntariado_app:voluntario_update'
+    url_eliminar = 'voluntariado_app:voluntario_delete'
+
+    def get_campos(self, obj):
+        return [
+            ('ID', obj.pk),
+            ('Nombre', obj.nombre),
+            ('RUT', obj.rut),
+            ('Correo electrónico', obj.correo or '—'),
+            ('Teléfono', obj.telefono or '—'),
+            ('Fecha de nacimiento', obj.fecha_nacimiento.strftime('%d/%m/%Y')),
+            ('Nacionalidad', obj.nacionalidad.nacionalidad if obj.nacionalidad else '—'),
+            ('Dirección', str(obj.direccion) if obj.direccion else '—'),
+            ('Organización', obj.organizacion.nombre),
+            ('Habilitado', _fmt_bool(obj.habilitado)),
+            ('Fecha creación', _fmt_fecha(obj.created_at)),
+            ('Última actualización', _fmt_fecha(obj.updated_at)),
+        ]
+
+
+class VoluntarioCreateView(BaseCrearView):
+    model = Voluntario
+    form_class = VoluntarioForm
+    titulo_singular = 'Voluntario'
+    url_lista = 'voluntariado_app:voluntario_list'
+
+
+class VoluntarioUpdateView(BaseEditarView):
+    model = Voluntario
+    form_class = VoluntarioForm
+    titulo_singular = 'Voluntario'
+    url_lista = 'voluntariado_app:voluntario_list'
+
+
+class VoluntarioDeleteView(BaseEliminarView):
+    model = Voluntario
+    titulo_singular = 'Voluntario'
+    url_lista = 'voluntariado_app:voluntario_list'
+
+
+# ---------------------------------------------------------------------------
+# 4. CRUD CBV: Actividad
+# ---------------------------------------------------------------------------
+class ActividadListView(BaseListaView):
+    model = Actividad
+    queryset = Actividad.objects.select_related(
+        'categoria', 'estado', 'organizacion', 'coordinador'
+    ).order_by('-fecha_inicio')
+    titulo = 'Actividades Comunitarias'
+    titulo_singular = 'Actividad'
+    columnas = ['ID', 'Nombre', 'Inicio', 'Cupos', 'Categoría', 'Estado', 'Organización']
+    url_crear = 'voluntariado_app:actividad_create'
+    url_detalle = 'voluntariado_app:actividad_detail'
+    url_editar = 'voluntariado_app:actividad_update'
+    url_eliminar = 'voluntariado_app:actividad_delete'
+
+    def get_filas(self, objetos):
+        return [
+            {
+                'pk': o.pk,
+                'valores': [
+                    o.pk, o.nombre, _fmt_fecha(o.fecha_inicio), o.cupos,
+                    o.categoria.categoria, o.estado.estado, o.organizacion.nombre,
+                ],
+            }
+            for o in objetos
+        ]
+
+
+class ActividadDetailView(BaseDetalleView):
+    model = Actividad
+    queryset = Actividad.objects.select_related(
+        'categoria', 'estado', 'organizacion', 'coordinador', 'direccion__comuna'
+    )
+    titulo_singular = 'Actividad'
+    url_lista = 'voluntariado_app:actividad_list'
+    url_editar = 'voluntariado_app:actividad_update'
+    url_eliminar = 'voluntariado_app:actividad_delete'
+
+    def get_campos(self, obj):
+        return [
+            ('ID', obj.pk),
+            ('Nombre', obj.nombre),
+            ('Descripción', obj.descripcion or '—'),
+            ('Fecha y hora inicio', _fmt_fecha(obj.fecha_inicio)),
+            ('Fecha y hora término', _fmt_fecha(obj.fecha_termino)),
+            ('Cupos', obj.cupos),
+            ('Categoría', obj.categoria.categoria),
+            ('Estado', obj.estado.estado),
+            ('Organización', obj.organizacion.nombre),
+            ('Coordinador', obj.coordinador.nombre),
+            ('Dirección', str(obj.direccion) if obj.direccion else '—'),
+            ('Habilitado', _fmt_bool(obj.habilitado)),
+            ('Fecha creación', _fmt_fecha(obj.created_at)),
+            ('Última actualización', _fmt_fecha(obj.updated_at)),
+        ]
+
+
+class ActividadCreateView(BaseCrearView):
+    model = Actividad
+    form_class = ActividadForm
+    titulo_singular = 'Actividad'
+    url_lista = 'voluntariado_app:actividad_list'
+
+
+class ActividadUpdateView(BaseEditarView):
+    model = Actividad
+    form_class = ActividadForm
+    titulo_singular = 'Actividad'
+    url_lista = 'voluntariado_app:actividad_list'
+
+
+class ActividadDeleteView(BaseEliminarView):
+    model = Actividad
+    titulo_singular = 'Actividad'
+    url_lista = 'voluntariado_app:actividad_list'
+
+
+# ---------------------------------------------------------------------------
+# 5. CRUD CBV: Inscripcion
+# ---------------------------------------------------------------------------
+class InscripcionListView(BaseListaView):
+    model = Inscripcion
+    queryset = Inscripcion.objects.select_related('voluntario', 'actividad').order_by('-fecha_inscripcion')
+    titulo = 'Inscripciones de Voluntarios'
+    titulo_singular = 'Inscripción'
+    columnas = ['ID', 'Voluntario', 'Actividad', 'Fecha Inscripción', 'Asistió', 'Horas']
+    url_crear = 'voluntariado_app:inscripcion_create'
+    url_detalle = 'voluntariado_app:inscripcion_detail'
+    url_editar = 'voluntariado_app:inscripcion_update'
+    url_eliminar = 'voluntariado_app:inscripcion_delete'
+
+    def get_filas(self, objetos):
+        return [
+            {
+                'pk': o.pk,
+                'valores': [
+                    o.pk, o.voluntario.nombre, o.actividad.nombre,
+                    _fmt_fecha(o.fecha_inscripcion), _fmt_bool(o.asistio), o.horas_aportadas,
+                ],
+            }
+            for o in objetos
+        ]
+
+
+class InscripcionDetailView(BaseDetalleView):
+    model = Inscripcion
+    queryset = Inscripcion.objects.select_related('voluntario', 'actividad')
+    titulo_singular = 'Inscripción'
+    url_lista = 'voluntariado_app:inscripcion_list'
+    url_editar = 'voluntariado_app:inscripcion_update'
+    url_eliminar = 'voluntariado_app:inscripcion_delete'
+
+    def get_campos(self, obj):
+        return [
+            ('ID', obj.pk),
+            ('Voluntario', obj.voluntario.nombre),
+            ('Actividad', obj.actividad.nombre),
+            ('Fecha inscripción', _fmt_fecha(obj.fecha_inscripcion)),
+            ('Asistió', _fmt_bool(obj.asistio)),
+            ('Horas aportadas', obj.horas_aportadas),
+            ('Observación', obj.observacion or '—'),
+            ('Habilitado', _fmt_bool(obj.habilitado)),
+            ('Última actualización', _fmt_fecha(obj.updated_at)),
+        ]
+
+
+class InscripcionCreateView(BaseCrearView):
+    model = Inscripcion
+    form_class = InscripcionForm
+    titulo_singular = 'Inscripción'
+    url_lista = 'voluntariado_app:inscripcion_list'
+
+
+class InscripcionUpdateView(BaseEditarView):
+    model = Inscripcion
+    form_class = InscripcionForm
+    titulo_singular = 'Inscripción'
+    url_lista = 'voluntariado_app:inscripcion_list'
+
+
+class InscripcionDeleteView(BaseEliminarView):
+    model = Inscripcion
+    titulo_singular = 'Inscripción'
+    url_lista = 'voluntariado_app:inscripcion_list'
+
+
+# ---------------------------------------------------------------------------
+# 6. CRUD CBV: Direccion
+# ---------------------------------------------------------------------------
+class DireccionListView(BaseListaView):
+    model = Direccion
+    queryset = Direccion.objects.select_related('comuna__provincia__region').order_by('comuna__comuna', 'calle')
+    titulo = 'Direcciones'
+    titulo_singular = 'Dirección'
+    columnas = ['ID', 'Calle', 'Número', 'Depto/Of.', 'Comuna', 'Habilitado']
+    url_crear = 'voluntariado_app:direccion_create'
+    url_detalle = 'voluntariado_app:direccion_detail'
+    url_editar = 'voluntariado_app:direccion_update'
+    url_eliminar = 'voluntariado_app:direccion_delete'
+
+    def get_filas(self, objetos):
+        return [
+            {
+                'pk': o.pk,
+                'valores': [
+                    o.pk, o.calle or '—', o.numero or '—',
+                    o.departamento or '—', o.comuna.comuna, _fmt_bool(o.habilitado),
+                ],
+            }
+            for o in objetos
+        ]
+
+
+class DireccionDetailView(BaseDetalleView):
+    model = Direccion
+    queryset = Direccion.objects.select_related('comuna__provincia__region')
+    titulo_singular = 'Dirección'
+    url_lista = 'voluntariado_app:direccion_list'
+    url_editar = 'voluntariado_app:direccion_update'
+    url_eliminar = 'voluntariado_app:direccion_delete'
+
+    def get_campos(self, obj):
+        return [
+            ('ID', obj.pk),
+            ('Calle', obj.calle or '—'),
+            ('Número', obj.numero or '—'),
+            ('Depto / Oficina', obj.departamento or '—'),
+            ('Comuna', obj.comuna.comuna),
+            ('Provincia', obj.comuna.provincia.provincia),
+            ('Región', obj.comuna.provincia.region.region),
+            ('Habilitado', _fmt_bool(obj.habilitado)),
+            ('Fecha creación', _fmt_fecha(obj.created_at)),
+            ('Última actualización', _fmt_fecha(obj.updated_at)),
+        ]
+
+
+class DireccionCreateView(BaseCrearView):
+    model = Direccion
+    form_class = DireccionForm
+    titulo_singular = 'Dirección'
+    url_lista = 'voluntariado_app:direccion_list'
+
+
+class DireccionUpdateView(BaseEditarView):
+    model = Direccion
+    form_class = DireccionForm
+    titulo_singular = 'Dirección'
+    url_lista = 'voluntariado_app:direccion_list'
+
+
+class DireccionDeleteView(BaseEliminarView):
+    model = Direccion
+    titulo_singular = 'Dirección'
+    url_lista = 'voluntariado_app:direccion_list'
+
+
+# ---------------------------------------------------------------------------
+# 7. CRUD CBV: CategoriaActividad
+# ---------------------------------------------------------------------------
+class CategoriaActividadListView(BaseListaView):
+    model = CategoriaActividad
+    queryset = CategoriaActividad.objects.order_by('categoria')
+    titulo = 'Categorías de Actividad'
+    titulo_singular = 'Categoría de Actividad'
+    columnas = ['ID', 'Categoría', 'Descripción', 'Habilitado']
+    url_crear = 'voluntariado_app:categoria_create'
+    url_detalle = 'voluntariado_app:categoria_detail'
+    url_editar = 'voluntariado_app:categoria_update'
+    url_eliminar = 'voluntariado_app:categoria_delete'
+
+    def get_filas(self, objetos):
+        return [
+            {
+                'pk': o.pk,
+                'valores': [o.pk, o.categoria, o.descripcion or '—', _fmt_bool(o.habilitado)],
+            }
+            for o in objetos
+        ]
+
+
+class CategoriaActividadDetailView(BaseDetalleView):
+    model = CategoriaActividad
+    titulo_singular = 'Categoría de Actividad'
+    url_lista = 'voluntariado_app:categoria_list'
+    url_editar = 'voluntariado_app:categoria_update'
+    url_eliminar = 'voluntariado_app:categoria_delete'
+
+    def get_campos(self, obj):
+        return [
+            ('ID', obj.pk),
+            ('Categoría', obj.categoria),
+            ('Descripción', obj.descripcion or '—'),
+            ('Habilitado', _fmt_bool(obj.habilitado)),
+            ('Fecha creación', _fmt_fecha(obj.created_at)),
+            ('Última actualización', _fmt_fecha(obj.updated_at)),
+        ]
+
+
+class CategoriaActividadCreateView(BaseCrearView):
+    model = CategoriaActividad
+    form_class = CategoriaActividadForm
+    titulo_singular = 'Categoría de Actividad'
+    url_lista = 'voluntariado_app:categoria_list'
+
+
+class CategoriaActividadUpdateView(BaseEditarView):
+    model = CategoriaActividad
+    form_class = CategoriaActividadForm
+    titulo_singular = 'Categoría de Actividad'
+    url_lista = 'voluntariado_app:categoria_list'
+
+
+class CategoriaActividadDeleteView(BaseEliminarView):
+    model = CategoriaActividad
+    titulo_singular = 'Categoría de Actividad'
+    url_lista = 'voluntariado_app:categoria_list'
+
+
+# ---------------------------------------------------------------------------
+# 8. CRUD CBV: EstadoActividad
+# ---------------------------------------------------------------------------
+class EstadoActividadListView(BaseListaView):
+    model = EstadoActividad
+    queryset = EstadoActividad.objects.order_by('estado')
+    titulo = 'Estados de Actividad'
+    titulo_singular = 'Estado de Actividad'
+    columnas = ['ID', 'Estado', 'Descripción', 'Habilitado']
+    url_crear = 'voluntariado_app:estado_create'
+    url_detalle = 'voluntariado_app:estado_detail'
+    url_editar = 'voluntariado_app:estado_update'
+    url_eliminar = 'voluntariado_app:estado_delete'
+
+    def get_filas(self, objetos):
+        return [
+            {
+                'pk': o.pk,
+                'valores': [o.pk, o.estado, o.descripcion or '—', _fmt_bool(o.habilitado)],
+            }
+            for o in objetos
+        ]
+
+
+class EstadoActividadDetailView(BaseDetalleView):
+    model = EstadoActividad
+    titulo_singular = 'Estado de Actividad'
+    url_lista = 'voluntariado_app:estado_list'
+    url_editar = 'voluntariado_app:estado_update'
+    url_eliminar = 'voluntariado_app:estado_delete'
+
+    def get_campos(self, obj):
+        return [
+            ('ID', obj.pk),
+            ('Estado', obj.estado),
+            ('Descripción', obj.descripcion or '—'),
+            ('Habilitado', _fmt_bool(obj.habilitado)),
+            ('Fecha creación', _fmt_fecha(obj.created_at)),
+            ('Última actualización', _fmt_fecha(obj.updated_at)),
+        ]
+
+
+class EstadoActividadCreateView(BaseCrearView):
+    model = EstadoActividad
+    form_class = EstadoActividadForm
+    titulo_singular = 'Estado de Actividad'
+    url_lista = 'voluntariado_app:estado_list'
+
+
+class EstadoActividadUpdateView(BaseEditarView):
+    model = EstadoActividad
+    form_class = EstadoActividadForm
+    titulo_singular = 'Estado de Actividad'
+    url_lista = 'voluntariado_app:estado_list'
+
+
+class EstadoActividadDeleteView(BaseEliminarView):
+    model = EstadoActividad
+    titulo_singular = 'Estado de Actividad'
+    url_lista = 'voluntariado_app:estado_list'
+
+
+# ---------------------------------------------------------------------------
+# API REST (acumulativo Eva 2): ModelViewSet
 # ---------------------------------------------------------------------------
 class PaisViewSet(viewsets.ModelViewSet):
     queryset = Pais.objects.all()
