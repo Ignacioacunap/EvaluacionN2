@@ -1,0 +1,55 @@
+{% extends 'voluntariado_app/base.html' %}
+
+{% block titulo %}{{ titulo }} - Plataforma de Voluntariados{% endblock %}
+
+{% block contenido %}
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h1 class="h3 mb-0">{{ titulo }}</h1>
+            <small class="text-muted">Total de registros: {{ filas|length }}</small>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'voluntariado_app:home' %}" class="btn btn-outline-secondary btn-sm">
+                Inicio
+            </a>
+            <a href="{% url url_crear %}" class="btn btn-primary btn-sm">
+                + Nuevo {{ titulo_singular }}
+            </a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        {% for col in columnas %}
+                            <th>{{ col }}</th>
+                        {% endfor %}
+                        <th class="text-end">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for fila in filas %}
+                        <tr>
+                            {% for valor in fila.valores %}
+                                <td>{{ valor }}</td>
+                            {% endfor %}
+                            <td class="text-end text-nowrap">
+                                <a href="{% url url_detalle fila.pk %}" class="btn btn-outline-info btn-sm">Ver</a>
+                                <a href="{% url url_editar fila.pk %}" class="btn btn-outline-warning btn-sm">Editar</a>
+                                <a href="{% url url_eliminar fila.pk %}" class="btn btn-outline-danger btn-sm">Eliminar</a>
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="{{ columnas|length|add:'1' }}" class="text-center text-muted py-4">
+                                No hay registros ingresados todavía.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endblock %}
