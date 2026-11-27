@@ -184,3 +184,39 @@ actividad.
 | `/` | Página de bienvenida |
 | `/admin/` | Panel de administración de Django |
 | cualquier otra | Página 404 personalizada |
+
+## Evaluación 3: CRUD Web con CBV y Formularios
+
+Sobre la base acumulativa de la Evaluación 2 (MySQL, migraciones, `.env` y API REST
+en `/api/`), se incorpora la gestión web completa mediante **Vistas Basadas en Clases
+(CBV)** nativas de Django (`ListView`, `DetailView`, `CreateView`, `UpdateView`,
+`DeleteView`), formularios centralizados en `voluntariado_app/forms.py` con
+`ModelForm` y widgets Bootstrap 5, y navegación integrada desde la vista pública `/`.
+
+### Rutas CRUD Web implementadas
+
+| Entidad | ListView | CreateView | DetailView | UpdateView | DeleteView |
+|---|---|---|---|---|---|
+| Organizaciones | `/organizaciones/` | `/organizaciones/nueva/` | `/organizaciones/<id>/` | `/organizaciones/<id>/editar/` | `/organizaciones/<id>/eliminar/` |
+| Coordinadores | `/coordinadores/` | `/coordinadores/nuevo/` | `/coordinadores/<id>/` | `/coordinadores/<id>/editar/` | `/coordinadores/<id>/eliminar/` |
+| Voluntarios | `/voluntarios/` | `/voluntarios/nuevo/` | `/voluntarios/<id>/` | `/voluntarios/<id>/editar/` | `/voluntarios/<id>/eliminar/` |
+| Actividades | `/actividades/` | `/actividades/nueva/` | `/actividades/<id>/` | `/actividades/<id>/editar/` | `/actividades/<id>/eliminar/` |
+| Inscripciones | `/inscripciones/` | `/inscripciones/nueva/` | `/inscripciones/<id>/` | `/inscripciones/<id>/editar/` | `/inscripciones/<id>/eliminar/` |
+| Direcciones | `/direcciones/` | `/direcciones/nueva/` | `/direcciones/<id>/` | `/direcciones/<id>/editar/` | `/direcciones/<id>/eliminar/` |
+| Categorías | `/categorias/` | `/categorias/nueva/` | `/categorias/<id>/` | `/categorias/<id>/editar/` | `/categorias/<id>/eliminar/` |
+| Estados | `/estados/` | `/estados/nuevo/` | `/estados/<id>/` | `/estados/<id>/editar/` | `/estados/<id>/eliminar/` |
+
+### Justificación técnica de tablas geográficas excluidas del CRUD web
+
+Las entidades `Pais`, `Region`, `Provincia` y `Comuna` corresponden a catálogos
+geográficos oficiales normalizados (estándar ISO y división político-administrativa
+SUBDERE de Chile), precargados mediante *fixtures* en la instalación inicial.
+Permitir su creación, edición o eliminación libre desde formularios web comprometería
+la integridad referencial de las direcciones, organizaciones y voluntarios del sistema.
+Por esta razón se mantienen como tablas maestras de referencia (accesibles vía `/admin/`
+y vía API REST `/api/`) y se excluyen del CRUD operativo web.
+
+### Evidencias
+
+El archivo `evidencias_eva3.pdf` se encuentra en la raíz de este repositorio junto a
+este `README.md`.
