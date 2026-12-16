@@ -216,11 +216,6 @@ la integridad referencial de las direcciones, organizaciones y voluntarios del s
 Por esta razón se mantienen como tablas maestras de referencia (accesibles vía `/admin/`
 y vía API REST `/api/`) y se excluyen del CRUD operativo web.
 
-### Evidencias
-
-El archivo `evidencias.pdf` se encuentra en la raíz de este repositorio junto a
-este `README.md`.
-
 ## Evaluación 4: Seguridad, autenticación, permisos y documentación
 
 ### Puesta en marcha
