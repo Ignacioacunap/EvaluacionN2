@@ -85,4 +85,11 @@ urlpatterns = [
     path('estados/<int:pk>/', views.EstadoActividadDetailView.as_view(), name='estado_detail'),
     path('estados/<int:pk>/editar/', views.EstadoActividadUpdateView.as_view(), name='estado_update'),
     path('estados/<int:pk>/eliminar/', views.EstadoActividadDeleteView.as_view(), name='estado_delete'),
+
+    # Grupos y permisos
+    path('grupos/', views.GrupoListView.as_view(), name='grupo_list'),
+    path('grupos/nuevo/', views.GrupoCreateView.as_view(), name='grupo_create'),
+    path('grupos/<int:pk>/', views.GrupoDetailView.as_view(), name='grupo_detail'),
+    path('grupos/<int:pk>/editar/', views.GrupoUpdateView.as_view(), name='grupo_update'),
+    path('grupos/<int:pk>/eliminar/', views.GrupoDeleteView.as_view(), name='grupo_delete'),
 ]

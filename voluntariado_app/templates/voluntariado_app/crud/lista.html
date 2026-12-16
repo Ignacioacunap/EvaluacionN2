@@ -12,9 +12,9 @@
             <a href="{% url 'voluntariado_app:home' %}" class="btn btn-outline-secondary btn-sm">
                 Inicio
             </a>
-            <a href="{% url url_crear %}" class="btn btn-primary btn-sm">
+            {% if puede_crear %}<a href="{% url url_crear %}" class="btn btn-primary btn-sm">
                 + Nuevo {{ titulo_singular }}
-            </a>
+            </a>{% endif %}
         </div>
     </div>
 
@@ -37,8 +37,8 @@
                             {% endfor %}
                             <td class="text-end text-nowrap">
                                 <a href="{% url url_detalle fila.pk %}" class="btn btn-outline-info btn-sm">Ver</a>
-                                <a href="{% url url_editar fila.pk %}" class="btn btn-outline-warning btn-sm">Editar</a>
-                                <a href="{% url url_eliminar fila.pk %}" class="btn btn-outline-danger btn-sm">Eliminar</a>
+                                {% if puede_editar %}<a href="{% url url_editar fila.pk %}" class="btn btn-outline-warning btn-sm">Editar</a>{% endif %}
+                                {% if puede_eliminar %}<a href="{% url url_eliminar fila.pk %}" class="btn btn-outline-danger btn-sm">Eliminar</a>{% endif %}
                             </td>
                         </tr>
                     {% empty %}

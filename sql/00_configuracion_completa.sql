@@ -8,7 +8,7 @@ CREATE DATABASE IF NOT EXISTS voluntariado_db
     COLLATE utf8mb4_unicode_ci;
 
 -- 2) Crear usuario
-CREATE USER IF NOT EXISTS 'voluntariado_user'@'localhost' IDENTIFIED BY 'Cambiar_Esta_Clave_123';
+CREATE USER IF NOT EXISTS 'voluntariado_user'@'localhost' IDENTIFIED BY 'REEMPLAZAR_POR_TU_CLAVE';
 
 -- 3) Asignar permisos
 GRANT ALL PRIVILEGES ON voluntariado_db.* TO 'voluntariado_user'@'localhost';

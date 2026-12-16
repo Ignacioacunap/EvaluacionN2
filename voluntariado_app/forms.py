@@ -5,6 +5,7 @@ Cada entidad con CRUD web cuenta con su propio ModelForm, campos
 explícitos, widgets Bootstrap 5 y validaciones de negocio.
 """
 from django import forms
+from django.contrib.auth.models import Group, Permission, User
 from django.core.exceptions import ValidationError
 
 from .models import (
@@ -331,3 +332,37 @@ class InscripcionForm(forms.ModelForm):
                     f'La actividad "{actividad.nombre}" ya alcanzó su límite de {actividad.cupos} cupos.'
                 )
         return cleaned_data
+
+
+class GrupoForm(forms.ModelForm):
+    """Permite definir los permisos de un grupo y qué usuarios pertenecen a él."""
+    permissions = forms.ModelMultipleChoiceField(
+        label='Permisos',
+        queryset=Permission.objects.filter(
+            content_type__app_label__in=['voluntariado_app', 'auth'],
+        ).select_related('content_type'),
+        required=False,
+        widget=forms.SelectMultiple(attrs={'class': 'form-select', 'size': 12}),
+        help_text='Ctrl + clic para seleccionar varios.',
+    )
+    usuarios = forms.ModelMultipleChoiceField(
+        label='Usuarios del grupo',
+        queryset=User.objects.order_by('username'),
+        required=False,
+        widget=forms.SelectMultiple(attrs={'class': 'form-select', 'size': 6}),
+    )
+
+    class Meta:
+        model = Group
+        fields = ['name', 'permissions']
+        labels = {'name': 'Nombre del grupo'}
+        widgets = {'name': forms.TextInput(attrs={'class': 'form-control'})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.fields['usuarios'].initial = self.instance.user_set.all()
+
+    def _save_m2m(self):
+        super()._save_m2m()
+        self.instance.user_set.set(self.cleaned_data['usuarios'])

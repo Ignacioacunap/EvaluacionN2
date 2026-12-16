@@ -1,4 +1,6 @@
 from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
+from django.contrib.auth.models import Group
 from django.shortcuts import render
 from django.urls import reverse_lazy
 from django.utils.timezone import localtime
@@ -6,6 +8,7 @@ from django.views.generic import CreateView, DeleteView, DetailView, ListView, U
 from rest_framework import viewsets
 
 from .forms import (
+    GrupoForm,
     ActividadForm,
     CategoriaActividadForm,
     CoordinadorForm,
@@ -55,6 +58,15 @@ def _fmt_bool(valor):
     return 'Sí' if valor else 'No'
 
 
+def _permisos_de(usuario, modelo):
+    """Indica qué botones puede ver el usuario para un modelo."""
+    app, nombre = modelo._meta.app_label, modelo._meta.model_name
+    return {
+        f'puede_{clave}': usuario.has_perm(f'{app}.{accion}_{nombre}')
+        for clave, accion in (('crear', 'add'), ('editar', 'change'), ('eliminar', 'delete'))
+    }
+
+
 # ---------------------------------------------------------------------------
 # Vistas públicas (FBV)
 # ---------------------------------------------------------------------------
@@ -86,7 +98,7 @@ def error_404(request, exception):
 # ---------------------------------------------------------------------------
 # Mixins reutilizables para el CRUD web (CBV nativas de Django)
 # ---------------------------------------------------------------------------
-class BaseListaView(ListView):
+class BaseListaView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
     template_name = 'voluntariado_app/crud/lista.html'
     context_object_name = 'objetos'
     titulo = ''
@@ -111,11 +123,12 @@ class BaseListaView(ListView):
             'url_detalle': self.url_detalle,
             'url_editar': self.url_editar,
             'url_eliminar': self.url_eliminar,
+            **_permisos_de(self.request.user, self.model),
         })
         return contexto
 
 
-class BaseDetalleView(DetailView):
+class BaseDetalleView(LoginRequiredMixin, PermissionRequiredMixin, DetailView):
     template_name = 'voluntariado_app/crud/detalle.html'
     context_object_name = 'objeto'
     titulo_singular = ''
@@ -134,11 +147,12 @@ class BaseDetalleView(DetailView):
             'url_lista': self.url_lista,
             'url_editar': self.url_editar,
             'url_eliminar': self.url_eliminar,
+            **_permisos_de(self.request.user, self.model),
         })
         return contexto
 
 
-class BaseCrearView(CreateView):
+class BaseCrearView(LoginRequiredMixin, PermissionRequiredMixin, CreateView):
     template_name = 'voluntariado_app/crud/formulario.html'
     titulo_singular = ''
     url_lista = ''
@@ -161,7 +175,7 @@ class BaseCrearView(CreateView):
         return contexto
 
 
-class BaseEditarView(UpdateView):
+class BaseEditarView(LoginRequiredMixin, PermissionRequiredMixin, UpdateView):
     template_name = 'voluntariado_app/crud/formulario.html'
     titulo_singular = ''
     url_lista = ''
@@ -184,7 +198,7 @@ class BaseEditarView(UpdateView):
         return contexto
 
 
-class BaseEliminarView(DeleteView):
+class BaseEliminarView(LoginRequiredMixin, PermissionRequiredMixin, DeleteView):
     template_name = 'voluntariado_app/crud/eliminar.html'
     context_object_name = 'objeto'
     titulo_singular = ''
@@ -215,6 +229,7 @@ class BaseEliminarView(DeleteView):
 # 1. CRUD CBV: Organizacion
 # ---------------------------------------------------------------------------
 class OrganizacionListView(BaseListaView):
+    permission_required = 'voluntariado_app.view_organizacion'
     model = Organizacion
     queryset = Organizacion.objects.select_related('direccion__comuna').order_by('nombre')
     titulo = 'Organizaciones Sociales'
@@ -240,6 +255,7 @@ class OrganizacionListView(BaseListaView):
 
 
 class OrganizacionDetailView(BaseDetalleView):
+    permission_required = 'voluntariado_app.view_organizacion'
     model = Organizacion
     queryset = Organizacion.objects.select_related('direccion__comuna')
     titulo_singular = 'Organización'
@@ -263,6 +279,7 @@ class OrganizacionDetailView(BaseDetalleView):
 
 
 class OrganizacionCreateView(BaseCrearView):
+    permission_required = 'voluntariado_app.add_organizacion'
     model = Organizacion
     form_class = OrganizacionForm
     titulo_singular = 'Organización'
@@ -270,6 +287,7 @@ class OrganizacionCreateView(BaseCrearView):
 
 
 class OrganizacionUpdateView(BaseEditarView):
+    permission_required = 'voluntariado_app.change_organizacion'
     model = Organizacion
     form_class = OrganizacionForm
     titulo_singular = 'Organización'
@@ -277,6 +295,7 @@ class OrganizacionUpdateView(BaseEditarView):
 
 
 class OrganizacionDeleteView(BaseEliminarView):
+    permission_required = 'voluntariado_app.delete_organizacion'
     model = Organizacion
     titulo_singular = 'Organización'
     url_lista = 'voluntariado_app:organizacion_list'
@@ -286,6 +305,7 @@ class OrganizacionDeleteView(BaseEliminarView):
 # 2. CRUD CBV: Coordinador
 # ---------------------------------------------------------------------------
 class CoordinadorListView(BaseListaView):
+    permission_required = 'voluntariado_app.view_coordinador'
     model = Coordinador
     queryset = Coordinador.objects.select_related('organizacion').order_by('nombre')
     titulo = 'Coordinadores'
@@ -310,6 +330,7 @@ class CoordinadorListView(BaseListaView):
 
 
 class CoordinadorDetailView(BaseDetalleView):
+    permission_required = 'voluntariado_app.view_coordinador'
     model = Coordinador
     queryset = Coordinador.objects.select_related('organizacion')
     titulo_singular = 'Coordinador'
@@ -332,6 +353,7 @@ class CoordinadorDetailView(BaseDetalleView):
 
 
 class CoordinadorCreateView(BaseCrearView):
+    permission_required = 'voluntariado_app.add_coordinador'
     model = Coordinador
     form_class = CoordinadorForm
     titulo_singular = 'Coordinador'
@@ -339,6 +361,7 @@ class CoordinadorCreateView(BaseCrearView):
 
 
 class CoordinadorUpdateView(BaseEditarView):
+    permission_required = 'voluntariado_app.change_coordinador'
     model = Coordinador
     form_class = CoordinadorForm
     titulo_singular = 'Coordinador'
@@ -346,6 +369,7 @@ class CoordinadorUpdateView(BaseEditarView):
 
 
 class CoordinadorDeleteView(BaseEliminarView):
+    permission_required = 'voluntariado_app.delete_coordinador'
     model = Coordinador
     titulo_singular = 'Coordinador'
     url_lista = 'voluntariado_app:coordinador_list'
@@ -355,6 +379,7 @@ class CoordinadorDeleteView(BaseEliminarView):
 # 3. CRUD CBV: Voluntario
 # ---------------------------------------------------------------------------
 class VoluntarioListView(BaseListaView):
+    permission_required = 'voluntariado_app.view_voluntario'
     model = Voluntario
     queryset = Voluntario.objects.select_related('organizacion', 'nacionalidad').order_by('nombre')
     titulo = 'Voluntarios'
@@ -379,6 +404,7 @@ class VoluntarioListView(BaseListaView):
 
 
 class VoluntarioDetailView(BaseDetalleView):
+    permission_required = 'voluntariado_app.view_voluntario'
     model = Voluntario
     queryset = Voluntario.objects.select_related('organizacion', 'nacionalidad', 'direccion__comuna')
     titulo_singular = 'Voluntario'
@@ -404,6 +430,7 @@ class VoluntarioDetailView(BaseDetalleView):
 
 
 class VoluntarioCreateView(BaseCrearView):
+    permission_required = 'voluntariado_app.add_voluntario'
     model = Voluntario
     form_class = VoluntarioForm
     titulo_singular = 'Voluntario'
@@ -411,6 +438,7 @@ class VoluntarioCreateView(BaseCrearView):
 
 
 class VoluntarioUpdateView(BaseEditarView):
+    permission_required = 'voluntariado_app.change_voluntario'
     model = Voluntario
     form_class = VoluntarioForm
     titulo_singular = 'Voluntario'
@@ -418,6 +446,7 @@ class VoluntarioUpdateView(BaseEditarView):
 
 
 class VoluntarioDeleteView(BaseEliminarView):
+    permission_required = 'voluntariado_app.delete_voluntario'
     model = Voluntario
     titulo_singular = 'Voluntario'
     url_lista = 'voluntariado_app:voluntario_list'
@@ -427,6 +456,7 @@ class VoluntarioDeleteView(BaseEliminarView):
 # 4. CRUD CBV: Actividad
 # ---------------------------------------------------------------------------
 class ActividadListView(BaseListaView):
+    permission_required = 'voluntariado_app.view_actividad'
     model = Actividad
     queryset = Actividad.objects.select_related(
         'categoria', 'estado', 'organizacion', 'coordinador'
@@ -453,6 +483,7 @@ class ActividadListView(BaseListaView):
 
 
 class ActividadDetailView(BaseDetalleView):
+    permission_required = 'voluntariado_app.view_actividad'
     model = Actividad
     queryset = Actividad.objects.select_related(
         'categoria', 'estado', 'organizacion', 'coordinador', 'direccion__comuna'
@@ -482,6 +513,7 @@ class ActividadDetailView(BaseDetalleView):
 
 
 class ActividadCreateView(BaseCrearView):
+    permission_required = 'voluntariado_app.add_actividad'
     model = Actividad
     form_class = ActividadForm
     titulo_singular = 'Actividad'
@@ -489,6 +521,7 @@ class ActividadCreateView(BaseCrearView):
 
 
 class ActividadUpdateView(BaseEditarView):
+    permission_required = 'voluntariado_app.change_actividad'
     model = Actividad
     form_class = ActividadForm
     titulo_singular = 'Actividad'
@@ -496,6 +529,7 @@ class ActividadUpdateView(BaseEditarView):
 
 
 class ActividadDeleteView(BaseEliminarView):
+    permission_required = 'voluntariado_app.delete_actividad'
     model = Actividad
     titulo_singular = 'Actividad'
     url_lista = 'voluntariado_app:actividad_list'
@@ -505,6 +539,7 @@ class ActividadDeleteView(BaseEliminarView):
 # 5. CRUD CBV: Inscripcion
 # ---------------------------------------------------------------------------
 class InscripcionListView(BaseListaView):
+    permission_required = 'voluntariado_app.view_inscripcion'
     model = Inscripcion
     queryset = Inscripcion.objects.select_related('voluntario', 'actividad').order_by('-fecha_inscripcion')
     titulo = 'Inscripciones de Voluntarios'
@@ -529,6 +564,7 @@ class InscripcionListView(BaseListaView):
 
 
 class InscripcionDetailView(BaseDetalleView):
+    permission_required = 'voluntariado_app.view_inscripcion'
     model = Inscripcion
     queryset = Inscripcion.objects.select_related('voluntario', 'actividad')
     titulo_singular = 'Inscripción'
@@ -551,6 +587,7 @@ class InscripcionDetailView(BaseDetalleView):
 
 
 class InscripcionCreateView(BaseCrearView):
+    permission_required = 'voluntariado_app.add_inscripcion'
     model = Inscripcion
     form_class = InscripcionForm
     titulo_singular = 'Inscripción'
@@ -558,6 +595,7 @@ class InscripcionCreateView(BaseCrearView):
 
 
 class InscripcionUpdateView(BaseEditarView):
+    permission_required = 'voluntariado_app.change_inscripcion'
     model = Inscripcion
     form_class = InscripcionForm
     titulo_singular = 'Inscripción'
@@ -565,6 +603,7 @@ class InscripcionUpdateView(BaseEditarView):
 
 
 class InscripcionDeleteView(BaseEliminarView):
+    permission_required = 'voluntariado_app.delete_inscripcion'
     model = Inscripcion
     titulo_singular = 'Inscripción'
     url_lista = 'voluntariado_app:inscripcion_list'
@@ -574,6 +613,7 @@ class InscripcionDeleteView(BaseEliminarView):
 # 6. CRUD CBV: Direccion
 # ---------------------------------------------------------------------------
 class DireccionListView(BaseListaView):
+    permission_required = 'voluntariado_app.view_direccion'
     model = Direccion
     queryset = Direccion.objects.select_related('comuna__provincia__region').order_by('comuna__comuna', 'calle')
     titulo = 'Direcciones'
@@ -598,6 +638,7 @@ class DireccionListView(BaseListaView):
 
 
 class DireccionDetailView(BaseDetalleView):
+    permission_required = 'voluntariado_app.view_direccion'
     model = Direccion
     queryset = Direccion.objects.select_related('comuna__provincia__region')
     titulo_singular = 'Dirección'
@@ -621,6 +662,7 @@ class DireccionDetailView(BaseDetalleView):
 
 
 class DireccionCreateView(BaseCrearView):
+    permission_required = 'voluntariado_app.add_direccion'
     model = Direccion
     form_class = DireccionForm
     titulo_singular = 'Dirección'
@@ -628,6 +670,7 @@ class DireccionCreateView(BaseCrearView):
 
 
 class DireccionUpdateView(BaseEditarView):
+    permission_required = 'voluntariado_app.change_direccion'
     model = Direccion
     form_class = DireccionForm
     titulo_singular = 'Dirección'
@@ -635,6 +678,7 @@ class DireccionUpdateView(BaseEditarView):
 
 
 class DireccionDeleteView(BaseEliminarView):
+    permission_required = 'voluntariado_app.delete_direccion'
     model = Direccion
     titulo_singular = 'Dirección'
     url_lista = 'voluntariado_app:direccion_list'
@@ -644,6 +688,7 @@ class DireccionDeleteView(BaseEliminarView):
 # 7. CRUD CBV: CategoriaActividad
 # ---------------------------------------------------------------------------
 class CategoriaActividadListView(BaseListaView):
+    permission_required = 'voluntariado_app.view_categoriaactividad'
     model = CategoriaActividad
     queryset = CategoriaActividad.objects.order_by('categoria')
     titulo = 'Categorías de Actividad'
@@ -665,6 +710,7 @@ class CategoriaActividadListView(BaseListaView):
 
 
 class CategoriaActividadDetailView(BaseDetalleView):
+    permission_required = 'voluntariado_app.view_categoriaactividad'
     model = CategoriaActividad
     titulo_singular = 'Categoría de Actividad'
     url_lista = 'voluntariado_app:categoria_list'
@@ -683,6 +729,7 @@ class CategoriaActividadDetailView(BaseDetalleView):
 
 
 class CategoriaActividadCreateView(BaseCrearView):
+    permission_required = 'voluntariado_app.add_categoriaactividad'
     model = CategoriaActividad
     form_class = CategoriaActividadForm
     titulo_singular = 'Categoría de Actividad'
@@ -690,6 +737,7 @@ class CategoriaActividadCreateView(BaseCrearView):
 
 
 class CategoriaActividadUpdateView(BaseEditarView):
+    permission_required = 'voluntariado_app.change_categoriaactividad'
     model = CategoriaActividad
     form_class = CategoriaActividadForm
     titulo_singular = 'Categoría de Actividad'
@@ -697,6 +745,7 @@ class CategoriaActividadUpdateView(BaseEditarView):
 
 
 class CategoriaActividadDeleteView(BaseEliminarView):
+    permission_required = 'voluntariado_app.delete_categoriaactividad'
     model = CategoriaActividad
     titulo_singular = 'Categoría de Actividad'
     url_lista = 'voluntariado_app:categoria_list'
@@ -706,6 +755,7 @@ class CategoriaActividadDeleteView(BaseEliminarView):
 # 8. CRUD CBV: EstadoActividad
 # ---------------------------------------------------------------------------
 class EstadoActividadListView(BaseListaView):
+    permission_required = 'voluntariado_app.view_estadoactividad'
     model = EstadoActividad
     queryset = EstadoActividad.objects.order_by('estado')
     titulo = 'Estados de Actividad'
@@ -727,6 +777,7 @@ class EstadoActividadListView(BaseListaView):
 
 
 class EstadoActividadDetailView(BaseDetalleView):
+    permission_required = 'voluntariado_app.view_estadoactividad'
     model = EstadoActividad
     titulo_singular = 'Estado de Actividad'
     url_lista = 'voluntariado_app:estado_list'
@@ -745,6 +796,7 @@ class EstadoActividadDetailView(BaseDetalleView):
 
 
 class EstadoActividadCreateView(BaseCrearView):
+    permission_required = 'voluntariado_app.add_estadoactividad'
     model = EstadoActividad
     form_class = EstadoActividadForm
     titulo_singular = 'Estado de Actividad'
@@ -752,6 +804,7 @@ class EstadoActividadCreateView(BaseCrearView):
 
 
 class EstadoActividadUpdateView(BaseEditarView):
+    permission_required = 'voluntariado_app.change_estadoactividad'
     model = EstadoActividad
     form_class = EstadoActividadForm
     titulo_singular = 'Estado de Actividad'
@@ -759,69 +812,151 @@ class EstadoActividadUpdateView(BaseEditarView):
 
 
 class EstadoActividadDeleteView(BaseEliminarView):
+    permission_required = 'voluntariado_app.delete_estadoactividad'
     model = EstadoActividad
     titulo_singular = 'Estado de Actividad'
     url_lista = 'voluntariado_app:estado_list'
 
 
 # ---------------------------------------------------------------------------
+# 9. Administración de grupos, sus permisos y usuarios
+# ---------------------------------------------------------------------------
+class GrupoListView(BaseListaView):
+    permission_required = 'auth.view_group'
+    model = Group
+    queryset = Group.objects.prefetch_related('permissions', 'user_set').order_by('name')
+    titulo = 'Grupos y permisos'
+    titulo_singular = 'Grupo'
+    columnas = ['ID', 'Nombre', 'N.º de permisos', 'Usuarios']
+    url_crear = 'voluntariado_app:grupo_create'
+    url_detalle = 'voluntariado_app:grupo_detail'
+    url_editar = 'voluntariado_app:grupo_update'
+    url_eliminar = 'voluntariado_app:grupo_delete'
+
+    def get_filas(self, objetos):
+        return [
+            {
+                'pk': g.pk,
+                'valores': [
+                    g.pk, g.name, len(g.permissions.all()),
+                    ', '.join(u.username for u in g.user_set.all()) or '—',
+                ],
+            }
+            for g in objetos
+        ]
+
+
+class GrupoDetailView(BaseDetalleView):
+    permission_required = 'auth.view_group'
+    model = Group
+    titulo_singular = 'Grupo'
+    url_lista = 'voluntariado_app:grupo_list'
+    url_editar = 'voluntariado_app:grupo_update'
+    url_eliminar = 'voluntariado_app:grupo_delete'
+
+    def get_campos(self, obj):
+        permisos = obj.permissions.select_related('content_type').order_by('content_type__model', 'codename')
+        return [
+            ('ID', obj.pk),
+            ('Nombre', obj.name),
+            ('Usuarios', ', '.join(u.username for u in obj.user_set.all()) or '—'),
+            ('Permisos', ', '.join(f'{p.content_type.app_label}.{p.codename}' for p in permisos) or '—'),
+        ]
+
+
+class GrupoCreateView(BaseCrearView):
+    permission_required = 'auth.add_group'
+    model = Group
+    form_class = GrupoForm
+    titulo_singular = 'Grupo'
+    url_lista = 'voluntariado_app:grupo_list'
+
+
+class GrupoUpdateView(BaseEditarView):
+    permission_required = 'auth.change_group'
+    model = Group
+    form_class = GrupoForm
+    titulo_singular = 'Grupo'
+    url_lista = 'voluntariado_app:grupo_list'
+
+
+class GrupoDeleteView(BaseEliminarView):
+    permission_required = 'auth.delete_group'
+    model = Group
+    titulo_singular = 'Grupo'
+    url_lista = 'voluntariado_app:grupo_list'
+
+
+# ---------------------------------------------------------------------------
 # API REST (acumulativo Eva 2): ModelViewSet
 # ---------------------------------------------------------------------------
 class PaisViewSet(viewsets.ModelViewSet):
+    """Gestión de países. Requiere sesión iniciada y permisos sobre el modelo."""
     queryset = Pais.objects.all()
     serializer_class = PaisSerializer
 
 
 class RegionViewSet(viewsets.ModelViewSet):
+    """Gestión de regiones. Requiere sesión iniciada y permisos sobre el modelo."""
     queryset = Region.objects.all()
     serializer_class = RegionSerializer
 
 
 class ProvinciaViewSet(viewsets.ModelViewSet):
+    """Gestión de provincias. Requiere sesión iniciada y permisos sobre el modelo."""
     queryset = Provincia.objects.all()
     serializer_class = ProvinciaSerializer
 
 
 class ComunaViewSet(viewsets.ModelViewSet):
+    """Gestión de comunas. Requiere sesión iniciada y permisos sobre el modelo."""
     queryset = Comuna.objects.all()
     serializer_class = ComunaSerializer
 
 
 class DireccionViewSet(viewsets.ModelViewSet):
+    """Gestión de direcciones. Requiere sesión iniciada y permisos sobre el modelo."""
     queryset = Direccion.objects.all()
     serializer_class = DireccionSerializer
 
 
 class CategoriaActividadViewSet(viewsets.ModelViewSet):
+    """Gestión de categorías de actividad. Requiere sesión iniciada y permisos sobre el modelo."""
     queryset = CategoriaActividad.objects.all()
     serializer_class = CategoriaActividadSerializer
 
 
 class EstadoActividadViewSet(viewsets.ModelViewSet):
+    """Gestión de estados de actividad. Requiere sesión iniciada y permisos sobre el modelo."""
     queryset = EstadoActividad.objects.all()
     serializer_class = EstadoActividadSerializer
 
 
 class OrganizacionViewSet(viewsets.ModelViewSet):
+    """Gestión de organizaciones. Requiere sesión iniciada y permisos sobre el modelo."""
     queryset = Organizacion.objects.all()
     serializer_class = OrganizacionSerializer
 
 
 class CoordinadorViewSet(viewsets.ModelViewSet):
+    """Gestión de coordinadores. Requiere sesión iniciada y permisos sobre el modelo."""
     queryset = Coordinador.objects.all()
     serializer_class = CoordinadorSerializer
 
 
 class VoluntarioViewSet(viewsets.ModelViewSet):
+    """Gestión de voluntarios. Requiere sesión iniciada y permisos sobre el modelo."""
     queryset = Voluntario.objects.all()
     serializer_class = VoluntarioSerializer
 
 
 class ActividadViewSet(viewsets.ModelViewSet):
+    """Gestión de actividades. Requiere sesión iniciada y permisos sobre el modelo."""
     queryset = Actividad.objects.all()
     serializer_class = ActividadSerializer
 
 
 class InscripcionViewSet(viewsets.ModelViewSet):
+    """Gestión de inscripciones. Requiere sesión iniciada y permisos sobre el modelo."""
     queryset = Inscripcion.objects.all()
     serializer_class = InscripcionSerializer

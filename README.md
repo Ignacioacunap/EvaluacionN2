@@ -44,8 +44,8 @@ proyecto_voluntariado/
 
 1. **Clonar el repositorio y crear el ambiente virtual**
    ```bash
-   git clone <URL_DEL_REPOSITORIO>
-   cd proyecto_voluntariado
+   git clone https://github.com/Ignacioacunap/EvaluacionN2.git
+   cd EvaluacionN2
    python -m venv .venv
    ```
 2. **Activar el ambiente virtual**
@@ -218,5 +218,58 @@ y vía API REST `/api/`) y se excluyen del CRUD operativo web.
 
 ### Evidencias
 
-El archivo `evidencias_eva3.pdf` se encuentra en la raíz de este repositorio junto a
+El archivo `evidencias.pdf` se encuentra en la raíz de este repositorio junto a
 este `README.md`.
+
+## Evaluación 4: Seguridad, autenticación, permisos y documentación
+
+### Puesta en marcha
+
+```bash
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py crear_grupos --usuarios   # requiere DEMO_PASSWORD en .env
+python manage.py runserver
+```
+
+### Autenticación y sesiones
+
+- Login en `/login/` y logout en `/logout/` (por POST), con las vistas de Django.
+- Sesiones guardadas en base de datos; expiran tras 1 hora sin actividad o al cerrar el navegador.
+
+### Autorización
+
+- CRUD web: `LoginRequiredMixin` + `PermissionRequiredMixin`. Sin sesión redirige al login; sin permiso responde 403.
+- API REST: `SessionAuthentication` + permisos por modelo, incluido `view` para leer. Sin acceso responde 403.
+- Los botones y el menú se muestran según los permisos del usuario.
+- Públicas: `/`, `/login/`, `/swagger/` y `/redoc/`.
+
+### Grupos
+
+| Grupo | Permisos | Usuario de prueba |
+|---|---|---|
+| Administradores | CRUD completo y gestión de grupos | `admin_demo` |
+| Coordinadores | Ver todo; crear y editar actividades, inscripciones, voluntarios y direcciones; eliminar inscripciones | `coordinador_demo` |
+| Consulta | Solo lectura | `consulta_demo` |
+
+Se administran en `/grupos/` o en `/admin/` (los usuarios se crean en `/admin/`).
+
+### Documentación de la API (drf-yasg)
+
+| Ruta | Contenido |
+|---|---|
+| `/swagger/` | Swagger UI |
+| `/redoc/` | ReDoc |
+
+Para ejecutar peticiones desde Swagger hay que iniciar sesión primero. Los ejemplos
+`POST`/`PATCH` de la sección API REST ahora requieren un usuario con el permiso correspondiente.
+
+### Pruebas
+
+```bash
+python manage.py test voluntariado_app
+```
+
+Las pruebas crean una base temporal, por lo que el usuario MySQL necesita permisos sobre
+`test_voluntariado_db`: `GRANT ALL PRIVILEGES ON test_voluntariado_db.* TO 'voluntariado_user'@'localhost';`

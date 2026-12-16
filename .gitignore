@@ -216,3 +216,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Proyecto: secretos y archivos locales
+.env
+.env.*
+!.env.example
+*.sqlite3
+staticfiles/
+media/

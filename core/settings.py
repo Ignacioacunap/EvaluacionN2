@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
+    'drf_yasg',
     'voluntariado_app',
 ]
 
@@ -128,6 +129,30 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 
+# Autenticación mediante sesiones de Django
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'voluntariado_app:home'
+LOGOUT_REDIRECT_URL = 'login'
+
+# Gestión de sesiones: se guardan en la base de datos (tabla django_session)
+SESSION_ENGINE = 'django.contrib.sessions.backends.db'
+SESSION_COOKIE_AGE = 3600               # expira tras 1 hora sin actividad
+SESSION_SAVE_EVERY_REQUEST = True       # cada petición renueva la hora
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SECURE = config('SESSION_COOKIE_SECURE', default=False, cast=bool)
+CSRF_COOKIE_SECURE = config('CSRF_COOKIE_SECURE', default=False, cast=bool)
+
+
+# Documentación OpenAPI (drf-yasg)
+SWAGGER_SETTINGS = {
+    'USE_SESSION_AUTH': True,
+    'LOGIN_URL': 'login',
+    'LOGOUT_URL': 'logout',
+    'SECURITY_DEFINITIONS': {},
+}
+
+
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
@@ -153,8 +178,11 @@ REST_FRAMEWORK = {
         'rest_framework.parsers.FormParser',
         'rest_framework.parsers.MultiPartParser',
     ],
-    # Esta evaluación no incluye autenticación: la API queda abierta.
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    # La API exige sesión iniciada y el permiso del modelo para cada método.
     'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.AllowAny',
+        'voluntariado_app.permissions.PermisosDeModelo',
     ],
 }

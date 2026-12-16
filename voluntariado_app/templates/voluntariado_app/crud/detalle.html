@@ -7,8 +7,8 @@
         <h1 class="h3 mb-0">Detalle de {{ titulo_singular }}</h1>
         <div class="d-flex gap-2">
             <a href="{% url url_lista %}" class="btn btn-outline-secondary btn-sm">Volver al listado</a>
-            <a href="{% url url_editar objeto.pk %}" class="btn btn-warning btn-sm">Editar</a>
-            <a href="{% url url_eliminar objeto.pk %}" class="btn btn-danger btn-sm">Eliminar</a>
+            {% if puede_editar %}<a href="{% url url_editar objeto.pk %}" class="btn btn-warning btn-sm">Editar</a>{% endif %}
+            {% if puede_eliminar %}<a href="{% url url_eliminar objeto.pk %}" class="btn btn-danger btn-sm">Eliminar</a>{% endif %}
         </div>
     </div>
 
